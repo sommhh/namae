@@ -1,0 +1,905 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WVA8330W ネームカード印刷ツール</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap');
+:root{
+  --sura:'FOT-スーラーPro DB','FOT-SuraRPro DB','HG丸ゴシックM-PRO','HGMaruGothicMPRO',
+         'ヒラギノ丸ゴ ProN W4','Hiragino Maru Gothic ProN','メイリオ','Meiryo',
+         'Noto Sans JP',sans-serif;
+  /* WVA8330W B5台紙 確定値 */
+  --lw-mm:24.5; --lh-mm:9.7;
+  --gap-mm:6;   /* ラベル間ギャップ共通 */
+  --cols:5; --rows:15; /* 5列×15行=75枚に修正 */
+  /* B5=182×257mm。印字エリア146.5×229.5mm。左右マージン17.75mm、上下13.75mm */
+  --b5w:182; --b5h:257;
+  --mxb5:17.75; --myb5:13.75;
+  /* A4(210×297)上のオフセット */
+  --a4off-x:14; --a4off-y:20;
+  /* 配色 */
+  --bg:#111827; --bg2:#0d1117; --bg3:#1f2937;
+  --panel:#1e2d45; --panel2:#263756;
+  --acc:#00d4aa; --acc2:#f56565; --acc3:#63b3ed;
+  --txt:#e2e8f0; --txt2:#718096; --bdr:#2d3f5e;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+html,body{height:100%;overflow:hidden;}
+body{font-family:'Noto Sans JP',sans-serif;background:var(--bg);color:var(--txt);font-size:13px;}
+
+/* ===== ヘッダー ===== */
+header{
+  height:44px;background:var(--bg2);border-bottom:1px solid var(--bdr);
+  padding:0 14px;display:flex;align-items:center;gap:8px;
+}
+header h1{font-size:13px;font-weight:700;}
+.bx{font-size:9px;padding:2px 7px;border-radius:8px;font-weight:700;white-space:nowrap;}
+.bx-g{background:var(--acc);color:#000;}
+.bx-r{background:var(--acc2);color:#fff;}
+.bx-b{background:var(--acc3);color:#000;}
+
+/* ===== レイアウト ===== */
+.wrap{display:grid;grid-template-columns:310px 1fr;height:calc(100vh - 44px);}
+
+/* ===== 左パネル ===== */
+.lp{background:var(--panel);border-right:1px solid var(--bdr);display:flex;flex-direction:column;overflow:hidden;}
+.tabs{display:flex;flex-shrink:0;background:var(--bg2);border-bottom:1px solid var(--bdr);}
+.tab{flex:1;padding:8px 2px;font-size:10px;font-weight:700;color:var(--txt2);cursor:pointer;
+     border:none;background:none;border-bottom:2px solid transparent;font-family:inherit;transition:.15s;}
+.tab.on{color:var(--acc);border-bottom-color:var(--acc);}
+.tpane{flex:1;overflow-y:auto;overflow-x:hidden;display:none;}
+.tpane.on{display:block;}
+
+/* ===== セクション ===== */
+.sec{border-bottom:1px solid var(--bdr);padding:11px 13px;}
+.st{font-size:9px;font-weight:700;color:var(--txt2);letter-spacing:.1em;text-transform:uppercase;margin-bottom:7px;}
+
+/* フォーム */
+label{font-size:10px;color:var(--txt2);display:block;margin-bottom:3px;}
+input[type=text],input[type=number],select,textarea{
+  width:100%;background:var(--bg2);border:1px solid var(--bdr);border-radius:5px;
+  color:var(--txt);padding:5px 8px;font-size:11px;font-family:inherit;outline:none;transition:.15s;
+}
+input:focus,select:focus,textarea:focus{border-color:var(--acc);}
+input[type=checkbox]{accent-color:var(--acc);width:14px;height:14px;}
+textarea{resize:vertical;min-height:64px;line-height:1.5;}
+select option{background:var(--bg2);}
+.row2{display:flex;gap:5px;align-items:flex-end;}
+.row2>*{flex:1;}
+
+/* ボタン */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:4px;
+     padding:5px 11px;border-radius:5px;border:1px solid transparent;cursor:pointer;
+     font-size:11px;font-family:inherit;font-weight:600;transition:.12s;}
+.btn:hover{opacity:.84;}.btn:active{transform:scale(.97);}
+.btn-p{background:var(--acc);color:#000;border-color:var(--acc);}
+.btn-r{background:var(--acc2);color:#fff;border-color:var(--acc2);}
+.btn-n{background:var(--panel2);color:var(--txt);border-color:var(--bdr);}
+.btn-sm{padding:3px 8px;font-size:10px;}
+.btn-full{width:100%;}
+.bgrp{display:flex;gap:4px;flex-wrap:wrap;}
+
+/* スライダー */
+.slrow{display:flex;align-items:center;gap:7px;margin-bottom:6px;}
+.sllbl{font-size:10px;color:var(--txt2);min-width:68px;}
+input[type=range]{flex:1;accent-color:var(--acc);height:3px;}
+.slval{font-size:10px;color:var(--txt);min-width:38px;text-align:right;font-variant-numeric:tabular-nums;}
+
+/* モードチップ */
+.chip{display:inline-flex;align-items:center;font-size:10px;padding:2px 8px;border-radius:8px;
+      background:var(--panel2);color:var(--txt2);border:1px solid var(--bdr);cursor:pointer;transition:.15s;font-weight:600;}
+.chip.on{background:rgba(0,212,170,.12);color:var(--acc);border-color:var(--acc);}
+
+/* セルグリッド */
+.cg{display:grid;grid-template-columns:repeat(5,1fr);gap:3px;}
+.ci{position:relative;}
+.ci-n{position:absolute;left:3px;top:50%;transform:translateY(-50%);font-size:7px;color:var(--txt2);pointer-events:none;z-index:1;}
+.ci input{padding-left:16px;font-size:10px;height:24px;}
+
+/* 履歴 */
+.hl{max-height:180px;overflow-y:auto;}
+.hi{display:flex;align-items:center;gap:4px;padding:4px 5px;border-radius:3px;transition:.12s;}
+.hi:hover{background:var(--panel2);}
+.hi-t{flex:1;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;}
+.hi-add{font-size:9px;padding:2px 5px;border-radius:3px;background:var(--panel2);
+        color:var(--acc);border:1px solid var(--bdr);cursor:pointer;white-space:nowrap;font-weight:600;}
+.hi-x{color:var(--txt2);font-size:14px;padding:0 2px;cursor:pointer;line-height:1;}
+.hi-x:hover{color:var(--acc2);}
+.he{color:var(--txt2);font-size:11px;padding:6px 0;}
+
+/* プリセットワード */
+.pw{display:flex;flex-wrap:wrap;gap:3px;}
+.pw-btn{font-size:10px;padding:2px 7px;border-radius:8px;background:var(--panel2);
+        color:var(--txt);border:1px solid var(--bdr);cursor:pointer;transition:.12s;font-weight:500;}
+.pw-btn:hover{border-color:var(--acc);color:var(--acc);}
+
+/* ===== 右パネル ===== */
+.rp{background:var(--bg2);display:flex;flex-direction:column;overflow:hidden;}
+.rtbar{background:var(--panel);border-bottom:1px solid var(--bdr);
+       padding:8px 14px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex-shrink:0;}
+.rtbar h2{font-size:12px;font-weight:700;flex:1;}
+.preview{flex:1;overflow:auto;padding:20px;display:flex;justify-content:center;align-items:flex-start;}
+#sw{transform-origin:top center;transition:transform .2s;}
+
+/* ===== 印刷シート ===== */
+#ps{background:white;position:relative;box-shadow:0 4px 40px rgba(0,0,0,.5);}
+/* B5外枠表示（ガイド） */
+#b5-outline{position:absolute;pointer-events:none;}
+
+.lc{position:absolute;display:flex;align-items:center;justify-content:center;
+    overflow:hidden;cursor:pointer;transition:background .1s;}
+.lc:hover{background:rgba(0,200,160,.07);}
+.lc.sel{background:rgba(0,212,170,.12);outline:1.5px solid var(--acc);outline-offset:-1px;}
+.li{font-family:var(--sura);color:#111;line-height:1;white-space:nowrap;
+    display:inline-block;transform-origin:center center;}
+
+/* トンボ */
+.tb{position:absolute;background:#333;}
+
+/* ステータスバー */
+.sb{background:var(--panel);border-top:1px solid var(--bdr);
+    padding:5px 14px;display:flex;align-items:center;gap:14px;font-size:10px;color:var(--txt2);flex-shrink:0;}
+.sb-dot{width:6px;height:6px;border-radius:50%;background:#48bb78;display:inline-block;margin-right:4px;}
+.sb b{color:var(--txt);}
+
+/* ===== 印刷CSS ===== */
+@media print{
+  html,body{overflow:visible;height:auto;}
+  header,.lp,.rtbar,.sb{display:none!important;}
+  .wrap{display:block;height:auto;}
+  .rp{background:white;overflow:visible;}
+  .preview{padding:0;display:block;overflow:visible;}
+  #sw{transform:none!important;}
+  #ps{box-shadow:none;margin:0;}
+  .lc{cursor:default;}
+  .lc:hover,.lc.sel{background:none!important;outline:none!important;}
+  .tb{display:none;}
+  #b5-outline{display:none;}
+  @page{size:B5;margin:0;}
+}
+
+::-webkit-scrollbar{width:5px;height:5px;}
+::-webkit-scrollbar-track{background:var(--bg);}
+::-webkit-scrollbar-thumb{background:var(--bdr);border-radius:3px;}
+
+/* トースト */
+#toast{position:fixed;bottom:18px;right:18px;background:var(--acc);color:#000;
+       padding:9px 16px;border-radius:7px;font-size:12px;font-weight:700;
+       opacity:0;transform:translateY(8px);transition:.25s;pointer-events:none;z-index:9999;}
+#toast.show{opacity:1;transform:translateY(0);}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>📋 パナソニック ネームカード印刷ツール</h1>
+  <span class="bx bx-r">WVA8330W</span>
+  <span class="bx bx-g">B5台紙 5列×15行=75枚</span>
+  <span class="bx bx-b">FOT-スーラーPro DB</span>
+</header>
+
+<div class="wrap">
+<div class="lp">
+  <div class="tabs">
+    <button class="tab on" onclick="switchTab(0)">✏️編集</button>
+    <button class="tab" onclick="switchTab(1)">🔧モード</button>
+    <button class="tab" onclick="switchTab(2)">🖨補正</button>
+    <button class="tab" onclick="switchTab(3)">🕐履歴</button>
+  </div>
+
+  <div class="tpane on" id="t0">
+    <div class="sec">
+      <div class="st">テキスト入力</div>
+      <div style="margin-bottom:7px;">
+        <label>文字（Enterで追加）</label>
+        <div class="row2">
+          <input type="text" id="tinput" placeholder="例：リビング" onkeydown="if(event.key==='Enter')doAdd()">
+          <button class="btn btn-p btn-sm" onclick="doAdd()">追加</button>
+        </div>
+      </div>
+      <div class="bgrp">
+        <span class="chip on" id="m-nm" onclick="setMode('normal')">通常</span>
+        <span class="chip" id="m-sr" onclick="setMode('row')">一列同じ</span>
+        <span class="chip" id="m-all" onclick="setMode('all')">全部同じ</span>
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="st">セル直接編集</div>
+      <div class="cg" id="cgrid"></div>
+      <div class="bgrp" style="margin-top:7px;">
+        <button class="btn btn-r btn-sm" onclick="clearAll()">🗑全消去</button>
+        <button class="btn btn-n btn-sm" onclick="clearRowDlg()">行消去</button>
+        <button class="btn btn-n btn-sm" onclick="selAll()">全選択</button>
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="st">一括入力（改行区切り）</div>
+      <textarea id="bulk" placeholder="玄関&#10;リビング&#10;寝室&#10;..."></textarea>
+      <div class="bgrp" style="margin-top:6px;">
+        <button class="btn btn-p btn-sm" onclick="doBulk(false)">📥上書き取込</button>
+        <button class="btn btn-n btn-sm" onclick="doBulk(true)">➕追記</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="tpane" id="t1">
+    <div class="sec">
+      <div class="st">台紙仕様（WVA8330W固定）</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;font-size:11px;color:var(--txt2);">
+        <div>台紙: <b style="color:var(--txt)">B5 (182×257mm)</b></div>
+        <div>ラベル: <b style="color:var(--txt)">24.5×9.7mm</b></div>
+        <div>列数: <b style="color:var(--acc)" id="i-cols">5</b></div>
+        <div>行数: <b style="color:var(--acc)" id="i-rows">15</b></div>
+        <div>総数: <b style="color:var(--acc)" id="i-total">75</b></div>
+        <div>残り: <b style="color:var(--txt)" id="i-remain">75</b></div>
+        <div>ギャップ: <b style="color:var(--txt)">6mm</b></div>
+        <div>印刷: <b style="color:var(--txt)">B5直接</b></div>
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="st">フォント設定</div>
+      <div class="slrow">
+        <span class="sllbl">フォントサイズ</span>
+        <input type="range" min="7" max="20" value="15" id="fsize" oninput="updFont(this.value)">
+        <span class="slval" id="fsize-v">15 pt</span>
+      </div>
+      <div class="slrow">
+        <span class="sllbl">縮小基準文字数</span>
+        <input type="range" min="2" max="8" value="4" id="mchar" oninput="updMchar(this.value)">
+        <span class="slval" id="mchar-v">4 字</span>
+      </div>
+      <div class="slrow">
+        <span class="sllbl">縦位置補正</span>
+        <input type="range" min="-8" max="8" value="0" id="voff" oninput="updVoff(this.value)">
+        <span class="slval" id="voff-v">0 px</span>
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="st">一列同じ文字（行指定）</div>
+      <div class="row2">
+        <div><label>行番号(1〜15)</label><input type="number" id="fr-row" value="1" min="1" max="15"></div>
+        <div><label>文字</label><input type="text" id="fr-txt" placeholder="玄関"></div>
+        <button class="btn btn-p btn-sm" style="align-self:flex-end" onclick="fillRow()">適用</button>
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="st">全セル同じ文字</div>
+      <div class="row2">
+        <input type="text" id="fa-txt" placeholder="全セルに入れる文字">
+        <button class="btn btn-p btn-sm" onclick="fillAll()">適用</button>
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="st">枠線・ガイド表示</div>
+      <div style="display:flex;flex-direction:column;gap:6px;">
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:11px;color:var(--txt);">
+          <input type="checkbox" id="cb-border" onchange="render()" checked> ガイド枠線
+        </label>
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:11px;color:var(--txt);">
+          <input type="checkbox" id="cb-tombo" onchange="render()" checked> トンボ（切断線ガイド）
+        </label>
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:11px;color:var(--txt);">
+          <input type="checkbox" id="cb-b5" onchange="render()" checked> B5台紙外枠
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <div class="tpane" id="t2">
+    <div class="sec">
+      <div class="st">プリンタプリセット</div>
+      <div class="bgrp" style="margin-bottom:8px;">
+        <button class="btn btn-n btn-sm" onclick="preset('canon')">🖨 Canon</button>
+        <button class="btn btn-n btn-sm" onclick="preset('epson')">🖨 EPSON</button>
+        <button class="btn btn-n btn-sm" onclick="preset('brother')">🖨 brother</button>
+        <button class="btn btn-r btn-sm" onclick="preset('reset')">↩ リセット</button>
+      </div>
+      <div id="pname" style="font-size:10px;color:var(--acc);min-height:14px;"></div>
+    </div>
+
+    <div class="sec">
+      <div class="st">マージン補正 (mm)</div>
+      <div class="slrow">
+        <span class="sllbl">上マージン</span>
+        <input type="range" min="-5" max="15" step="0.1" value="5.9" id="c-mt" oninput="updCorr()">
+        <span class="slval" id="c-mt-v">5.9</span>
+      </div>
+      <div class="slrow">
+        <span class="sllbl">左マージン</span>
+        <input type="range" min="-5" max="30" step="0.1" value="17.75" id="c-ml" oninput="updCorr()">
+        <span class="slval" id="c-ml-v">17.8</span>
+      </div>
+      <div class="slrow">
+        <span class="sllbl">列ピッチ補正</span>
+        <input type="range" min="-2" max="2" step="0.05" value="0" id="c-px" oninput="updCorr()">
+        <span class="slval" id="c-px-v">0.00</span>
+      </div>
+      <div class="slrow">
+        <span class="sllbl">行ピッチ補正</span>
+        <input type="range" min="-2" max="2" step="0.05" value="0" id="c-py" oninput="updCorr()">
+        <span class="slval" id="c-py-v">0.00</span>
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="st">スケール補正</div>
+      <div class="slrow">
+        <span class="sllbl">横スケール</span>
+        <input type="range" min="96" max="104" step="0.1" value="100" id="c-sx" oninput="updCorr()">
+        <span class="slval" id="c-sx-v">100.0%</span>
+      </div>
+      <div class="slrow">
+        <span class="sllbl">縦スケール</span>
+        <input type="range" min="96" max="104" step="0.1" value="100" id="c-sy" oninput="updCorr()">
+        <span class="slval" id="c-sy-v">100.0%</span>
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="st">印刷用紙設定メモ</div>
+      <div style="font-size:10px;color:var(--txt2);line-height:1.7;">
+        📄 台紙はB5サイズです<br>
+        プリンタの用紙設定を<b style="color:var(--acc)">B5</b>に設定してください<br>
+        「実際のサイズ」または「100%」で印刷<br>
+        Canon: 用紙サイズ→B5、倍率→100%<br>
+        EPSON: 用紙→B5、フチなし<b style="color:var(--acc2)">OFF</b><br>
+        brother: 用紙→B5、拡大縮小なし
+      </div>
+    </div>
+  </div>
+
+  <div class="tpane" id="t3">
+    <div class="sec">
+      <div class="st">入力履歴（最大20件）</div>
+      <div class="hl" id="hlist"></div>
+    </div>
+    <div class="sec">
+      <div class="st">よく使う文字</div>
+      <div class="pw" id="pwords"></div>
+    </div>
+  </div>
+</div>
+
+<div class="rp">
+  <div class="rtbar">
+    <h2>プレビュー（B5台紙 実寸比率）</h2>
+    <button class="btn btn-n btn-sm" onclick="zoom(-1)">🔍－</button>
+    <button class="btn btn-n btn-sm" onclick="zoom(0)">100%</button>
+    <button class="btn btn-n btn-sm" onclick="zoom(1)">🔍＋</button>
+    <button class="btn btn-p btn-sm" onclick="window.print()">🖨️ 印刷（B5）</button>
+  </div>
+
+  <div class="preview" id="prev">
+    <div id="sw"><div id="ps"></div></div>
+  </div>
+
+  <div class="sb">
+    <span><span class="sb-dot"></span>準備完了</span>
+    <span>選択: <b id="s-sel">なし</b></span>
+    <span>入力済: <b id="s-used">0</b>/75</span>
+    <span>ズーム: <b id="s-zoom">65%</b></span>
+    <span>補正: <b id="s-preset">なし</b></span>
+  </div>
+</div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+/* =========================================================
+   WVA8330W 確定仕様 (修正版)
+   B5台紙: 182×257mm
+   ラベル: 24.5×9.7mm  ギャップ: 6mm（縦横共通）
+   5列×15行 = 75枚 (16行から15行へバグ修正)
+   B5左右マージン: 17.75mm  上下: 13.75mm
+========================================================= */
+const S = {
+  COLS: 5, ROWS: 15, TOTAL: 75,
+  LW: 24.5, LH: 9.7, GAP: 6.0,
+  B5W: 182, B5H: 257,
+  MX: 17.75, MY: 13.75,
+  PITCH_X: 24.5 + 6.0,   // 30.5mm
+  PITCH_Y: 9.7  + 6.0,   // 15.7mm
+};
+
+const MM = 96 / 25.4; // mm→px
+
+/* =========================================================
+   状態
+========================================================= */
+const st = {
+  cells: Array(75).fill(''), // 75に修正
+  fontPt: 15,
+  maxChar: 4,
+  voff: 0,
+  zoom: 0.65,
+  mode: 'normal',
+  sel: new Set(),
+  hist: [],
+  preset: null,
+  corr: { mt: 5.9, ml: 17.75, px: 0, py: 0, sx: 100, sy: 100 },
+};
+
+/* =========================================================
+   プリセット
+========================================================= */
+const PRESETS = {
+  canon:   { name:'Canon補正',   mt:6.1,  ml:18.0,  px:0.05,  py:0.05,  sx:100.1, sy:100.1 },
+  epson:   { name:'EPSON補正',   mt:5.7,  ml:17.5,  px:-0.05, py:0.0,   sx:99.9,  sy:100.0 },
+  brother: { name:'brother補正', mt:6.3,  ml:18.2,  px:0.08,  py:0.08,  sx:100.2, sy:100.2 },
+  reset:   { name:null,          mt:5.9,  ml:17.75, px:0,      py:0,     sx:100,   sy:100   },
+};
+
+const PW = ['玄関','リビング','寝室','トイレ','浴室','洗面所','台所','キッチン',
+            '廊下','階段','子供部屋','書斎','和室','洋室','物置','ガレージ',
+            '外灯','玄関外','玄関内','換気扇','常時換気','脱衣室','居間','食堂',
+            'ダイニング','ホール','ポーチ','バルコニー','ベランダ','車庫','門灯','庭園灯',
+            '応接室','クローゼット','サンルーム','パウダールーム','ファミリールーム','ロフト'];
+
+/* =========================================================
+   初期化
+========================================================= */
+function init() {
+  loadHist();
+  buildGrid();
+  render();
+  renderHist();
+  buildPW();
+  setZoom(st.zoom);
+  syncCorrSliders();
+}
+
+/* =========================================================
+   セルグリッド（左パネル）
+========================================================= */
+function buildGrid() {
+  const g = document.getElementById('cgrid');
+  g.innerHTML = '';
+  for (let i = 0; i < S.TOTAL; i++) {
+    const w = document.createElement('div');
+    w.className = 'ci';
+    const n = document.createElement('span');
+    n.className = 'ci-n';
+    n.textContent = i + 1;
+    const inp = document.createElement('input');
+    inp.type = 'text';
+    inp.id = 'c' + i;
+    inp.value = st.cells[i];
+    inp.maxLength = 10;
+    inp.addEventListener('input', e => { st.cells[i] = e.target.value; render(); updRemain(); });
+    inp.addEventListener('focus', () => {
+      st.sel.clear(); st.sel.add(i);
+      hilite();
+      document.getElementById('s-sel').textContent = `セル${i+1}`;
+    });
+    w.appendChild(n); w.appendChild(inp); g.appendChild(w);
+  }
+}
+
+function syncInputs() {
+  for (let i = 0; i < S.TOTAL; i++) {
+    const el = document.getElementById('c' + i);
+    if (el) el.value = st.cells[i] || '';
+  }
+}
+
+function updRemain() {
+  const used = st.cells.filter(t => t !== '').length;
+  document.getElementById('i-remain').textContent = S.TOTAL - used;
+  document.getElementById('s-used').textContent = used;
+}
+
+/* =========================================================
+   テキスト追加
+========================================================= */
+function doAdd() {
+  const el = document.getElementById('tinput');
+  const txt = el.value.trim();
+  if (!txt) return;
+  addHist(txt);
+  if (st.mode === 'all') {
+    st.cells = st.cells.map(() => txt);
+    syncInputs();
+  } else if (st.mode === 'row') {
+    const r = parseInt(document.getElementById('fr-row').value || 1) - 1;
+    if (r < 0 || r >= S.ROWS) { toast('⚠️ 無効な行番号です'); return; }
+    for (let c = 0; c < S.COLS; c++) {
+      const idx = r * S.COLS + c;
+      if (idx < S.TOTAL) st.cells[idx] = txt;
+      const el2 = document.getElementById('c' + idx);
+      if (el2) el2.value = txt;
+    }
+  } else {
+    const idx = st.cells.indexOf('');
+    if (idx === -1) { toast('⚠️ 空きセルがありません'); return; }
+    st.cells[idx] = txt;
+    const el2 = document.getElementById('c' + idx);
+    if (el2) el2.value = txt;
+  }
+  el.value = '';
+  render(); updRemain();
+}
+
+/* =========================================================
+   一括入力
+========================================================= */
+function doBulk(append) {
+  const lines = document.getElementById('bulk').value
+    .split('\n').map(s => s.trim()).filter(s => s);
+  let cnt = 0;
+  if (!append) {
+    for (let i = 0; i < S.TOTAL; i++) st.cells[i] = lines[i] || '';
+    cnt = Math.min(lines.length, S.TOTAL);
+  } else {
+    for (const t of lines) {
+      const idx = st.cells.indexOf('');
+      if (idx === -1) break;
+      st.cells[idx] = t; cnt++;
+    }
+  }
+  syncInputs(); render(); updRemain();
+  document.getElementById('bulk').value = '';
+  toast(`✅ ${cnt}件${append ? '追記' : '取込'}完了`);
+}
+
+/* =========================================================
+   クリア
+========================================================= */
+function clearAll() {
+  if (!confirm('全セルをクリアしますか？')) return;
+  st.cells = Array(S.TOTAL).fill('');
+  syncInputs(); render(); updRemain();
+}
+function clearRowDlg() {
+  const r = parseInt(prompt(`クリアする行番号（1〜${S.ROWS}）:`, '1'));
+  if (isNaN(r) || r < 1 || r > S.ROWS) return;
+  for (let c = 0; c < S.COLS; c++) {
+    const idx = (r-1)*S.COLS + c;
+    st.cells[idx] = '';
+    const el = document.getElementById('c' + idx);
+    if (el) el.value = '';
+  }
+  render(); updRemain();
+}
+function selAll() {
+  st.sel.clear();
+  for (let i = 0; i < S.TOTAL; i++) st.sel.add(i);
+  hilite();
+}
+
+/* =========================================================
+   一列・全部同じ
+========================================================= */
+function fillRow() {
+  const r = parseInt(document.getElementById('fr-row').value || 1) - 1;
+  const txt = document.getElementById('fr-txt').value.trim();
+  if (r < 0 || r >= S.ROWS) { toast(`⚠️ 行番号は1〜${S.ROWS}の間で指定してください`); return; }
+  if (!txt) { toast('⚠️ 文字を入力してください'); return; }
+  for (let c = 0; c < S.COLS; c++) {
+    const idx = r * S.COLS + c;
+    if (idx < S.TOTAL) { st.cells[idx] = txt; const el = document.getElementById('c'+idx); if(el) el.value=txt; }
+  }
+  render(); updRemain(); toast(`✅ ${r+1}行目に「${txt}」を設定`);
+}
+function fillAll() {
+  const txt = document.getElementById('fa-txt').value.trim();
+  if (!txt) { toast('⚠️ 文字を入力してください'); return; }
+  st.cells = Array(S.TOTAL).fill(txt);
+  syncInputs(); render(); updRemain(); toast(`✅ 全${S.TOTAL}セルに「${txt}」を設定`);
+}
+
+/* =========================================================
+   モード
+========================================================= */
+function setMode(m) {
+  st.mode = m;
+  ['nm','sr','all'].forEach(k => document.getElementById('m-'+k).className='chip');
+  const map = {normal:'nm', row:'sr', all:'all'};
+  document.getElementById('m-'+map[m]).className = 'chip on';
+}
+
+/* =========================================================
+   補正
+========================================================= */
+function preset(name) {
+  const p = PRESETS[name];
+  st.corr = { mt:p.mt, ml:p.ml, px:p.px, py:p.py, sx:p.sx, sy:p.sy };
+  st.preset = p.name;
+  syncCorrSliders();
+  document.getElementById('pname').textContent = p.name ? `✅ ${p.name} 適用中` : '';
+  document.getElementById('s-preset').textContent = p.name || 'なし';
+  render();
+  if (p.name) toast(`🖨️ ${p.name} を適用`);
+}
+
+function syncCorrSliders() {
+  const c = st.corr;
+  setSl('c-mt', c.mt); setSl('c-ml', c.ml);
+  setSl('c-px', c.px); setSl('c-py', c.py);
+  setSl('c-sx', c.sx); setSl('c-sy', c.sy);
+  updCorrLabels();
+}
+function setSl(id, v) { const el=document.getElementById(id); if(el) el.value=v; }
+
+function updCorr() {
+  const g = id => parseFloat(document.getElementById(id).value);
+  st.corr = { mt:g('c-mt'), ml:g('c-ml'), px:g('c-px'), py:g('c-py'), sx:g('c-sx'), sy:g('c-sy') };
+  updCorrLabels();
+  render();
+}
+function updCorrLabels() {
+  const c = st.corr;
+  document.getElementById('c-mt-v').textContent = c.mt.toFixed(1);
+  document.getElementById('c-ml-v').textContent = c.ml.toFixed(1);
+  document.getElementById('c-px-v').textContent = c.px.toFixed(2);
+  document.getElementById('c-py-v').textContent = c.py.toFixed(2);
+  document.getElementById('c-sx-v').textContent = c.sx.toFixed(1)+'%';
+  document.getElementById('c-sy-v').textContent = c.sy.toFixed(1)+'%';
+}
+
+/* =========================================================
+   フォント
+========================================================= */
+function updFont(v) { st.fontPt=parseInt(v); document.getElementById('fsize-v').textContent=v+' pt'; render(); }
+function updMchar(v) { st.maxChar=parseInt(v); document.getElementById('mchar-v').textContent=v+' 字'; render(); }
+function updVoff(v) { st.voff=parseInt(v); document.getElementById('voff-v').textContent=v+' px'; render(); }
+
+/* =========================================================
+   メインレンダリング
+========================================================= */
+function render() {
+  const ps = document.getElementById('ps');
+  const c = st.corr;
+  const sx = c.sx / 100, sy = c.sy / 100;
+
+  // B5サイズをpxで
+  const b5w = S.B5W * MM;
+  const b5h = S.B5H * MM;
+  ps.style.width  = b5w + 'px';
+  ps.style.height = b5h + 'px';
+  ps.innerHTML = '';
+
+  const lw = S.LW * MM * sx;
+  const lh = S.LH * MM * sy;
+  const gx = S.GAP * MM * sx + c.px * MM;
+  const gy = S.GAP * MM * sy + c.py * MM;
+  const mx = c.ml * MM;
+  const my = c.mt * MM;
+  const ptx = lw + gx;  // 列ピッチpx
+  const pty = lh + gy;  // 行ピッチpx
+
+  const showBorder = document.getElementById('cb-border').checked;
+  const showTombo  = document.getElementById('cb-tombo').checked;
+  const showB5     = document.getElementById('cb-b5').checked;
+  const fpx = st.fontPt * 96 / 72;
+
+  // B5外枠
+  if (showB5) {
+    const outline = document.createElement('div');
+    outline.id = 'b5-outline';
+    outline.style.cssText = `left:0;top:0;width:${b5w}px;height:${b5h}px;
+      border:1.5px dashed rgba(0,212,170,.3);pointer-events:none;`;
+    ps.appendChild(outline);
+  }
+
+  // ラベルセル
+  for (let r = 0; r < S.ROWS; r++) {
+    for (let col = 0; col < S.COLS; col++) {
+      const idx = r * S.COLS + col;
+      const x = mx + col * ptx;
+      const y = my + r * pty;
+
+      const cell = document.createElement('div');
+      cell.className = 'lc' + (st.sel.has(idx) ? ' sel' : '');
+      cell.style.cssText = `left:${x}px;top:${y}px;width:${lw}px;height:${lh}px;`;
+      if (showBorder) cell.style.border = '0.4px solid rgba(0,0,0,0.2)';
+      cell.dataset.i = idx;
+
+      const txt = st.cells[idx] || '';
+      if (txt) {
+        const inner = document.createElement('div');
+        inner.className = 'li';
+        const disp = procText(txt);
+        inner.textContent = disp;
+        inner.style.fontSize = fpx + 'px';
+
+        // 横縮小（パナソニック仕様: maxChar文字超で横縮小）
+        const len = [...disp].length;
+        const maxW = fpx * st.maxChar * 0.92;
+        const estW = fpx * len * 0.92;
+        const scx = len > st.maxChar ? Math.min(1, maxW / estW) : 1;
+        inner.style.transform = `scaleX(${scx.toFixed(4)}) translateY(${st.voff}px)`;
+        cell.appendChild(inner);
+      }
+
+      cell.addEventListener('click', e => {
+        const i = parseInt(e.currentTarget.dataset.i);
+        if (e.shiftKey || e.ctrlKey || e.metaKey) {
+          st.sel.has(i) ? st.sel.delete(i) : st.sel.add(i);
+        } else {
+          st.sel.clear(); st.sel.add(i);
+          const inp = document.getElementById('c' + i);
+          if (inp) { inp.focus(); inp.select(); }
+        }
+        hilite();
+        document.getElementById('s-sel').textContent = `セル${i+1}: "${st.cells[i]||'(空)'}"`;
+      });
+
+      ps.appendChild(cell);
+    }
+  }
+
+  // トンボ
+  if (showTombo) {
+    const TL = 2.5 * MM, TG = 1.0 * MM;
+    for (let col = 0; col <= S.COLS; col++) {
+      const cx = mx + col * ptx;
+      addTB(ps, cx-.15, my - TG - TL, .3, TL);
+      addTB(ps, cx-.15, my + S.ROWS*pty - lh + gy + TG, .3, TL);
+    }
+    for (let row = 0; row <= S.ROWS; row++) {
+      const cy = my + row * pty;
+      addTB(ps, mx - TG - TL, cy - .15, TL, .3);
+      addTB(ps, mx + S.COLS*ptx - lw + gx + TG, cy - .15, TL, .3);
+    }
+  }
+
+  updRemain();
+}
+
+function addTB(parent, x, y, w, h) {
+  const d = document.createElement('div');
+  d.className = 'tb';
+  d.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px;`;
+  parent.appendChild(d);
+}
+
+function hilite() {
+  document.querySelectorAll('.lc').forEach(el => {
+    el.classList.toggle('sel', st.sel.has(parseInt(el.dataset.i)));
+  });
+}
+
+/* =========================================================
+   テキスト変換（パナソニック仕様）
+   2文字 → 間に全角スペース挿入
+========================================================= */
+function procText(txt) {
+  const chars = [...txt];
+  if (chars.length === 2) return chars[0] + '　' + chars[1];
+  return txt;
+}
+
+/* =========================================================
+   ズーム
+========================================================= */
+function zoom(dir) {
+  if (dir === 0) st.zoom = 0.65;
+  else if (dir > 0) st.zoom = Math.min(2.0, st.zoom + 0.1);
+  else st.zoom = Math.max(0.2, st.zoom - 0.1);
+  setZoom(st.zoom);
+}
+function setZoom(z) {
+  st.zoom = z;
+  document.getElementById('sw').style.transform = `scale(${z})`;
+  document.getElementById('s-zoom').textContent = Math.round(z*100) + '%';
+}
+
+/* =========================================================
+   タブ
+========================================================= */
+function switchTab(idx) {
+  document.querySelectorAll('.tpane').forEach((el,i) => el.classList.toggle('on', i===idx));
+  document.querySelectorAll('.tab').forEach((el,i) => el.classList.toggle('on', i===idx));
+}
+
+/* =========================================================
+   履歴
+========================================================= */
+function addHist(txt) {
+  st.hist = st.hist.filter(h => h !== txt);
+  st.hist.unshift(txt);
+  if (st.hist.length > 20) st.hist = st.hist.slice(0, 20);
+  try { localStorage.setItem('nc_h', JSON.stringify(st.hist)); } catch(e){}
+  renderHist();
+}
+function loadHist() {
+  try { const h = localStorage.getItem('nc_h'); if(h) st.hist = JSON.parse(h); } catch(e){}
+}
+function renderHist() {
+  const el = document.getElementById('hlist');
+  if (!st.hist.length) { el.innerHTML = '<div class="he">履歴はありません</div>'; return; }
+  el.innerHTML = '';
+  st.hist.forEach((txt, idx) => {
+    const d = document.createElement('div'); d.className = 'hi';
+    const t = document.createElement('span'); t.className = 'hi-t'; t.textContent = txt; t.title = txt;
+    t.onclick = () => { document.getElementById('tinput').value = txt; };
+    const ab = document.createElement('span'); ab.className = 'hi-add'; ab.textContent = '追加';
+    ab.onclick = () => { document.getElementById('tinput').value = txt; doAdd(); };
+    const x = document.createElement('span'); x.className = 'hi-x'; x.textContent = '×';
+    x.onclick = () => {
+      st.hist.splice(idx, 1);
+      try { localStorage.setItem('nc_h', JSON.stringify(st.hist)); } catch(e){}
+      renderHist();
+    };
+    d.appendChild(t); d.appendChild(ab); d.appendChild(x);
+    el.appendChild(d);
+  });
+}
+
+function buildPW() {
+  const el = document.getElementById('pwords');
+  PW.forEach(w => {
+    const b = document.createElement('button'); b.className = 'pw-btn'; b.textContent = w;
+    b.onclick = () => { document.getElementById('tinput').value = w; doAdd(); };
+    el.appendChild(b);
+  });
+}
+
+/* =========================================================
+   トースト
+========================================================= */
+let _tt = null;
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg; el.classList.add('show');
+  if (_tt) clearTimeout(_tt);
+  _tt = setTimeout(() => el.classList.remove('show'), 2200);
+}
+
+/* =========================================================
+   キーボードショートカット & F12点検
+========================================================= */
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'p') { e.preventDefault(); window.print(); }
+  if (e.key === 'F12') {
+    console.group('=== WVA8330W Debug ===');
+    console.log('B5台紙 5列×15行=75枚 (正式仕様)');
+    console.log('補正:', st.corr);
+    console.log('フォント:', st.fontPt + 'pt, maxChar:', st.maxChar);
+    console.log('入力済:', st.cells.filter(t=>t!=='').length, '枚');
+    console.table(st.cells.map((v,i)=>({番号:i+1,文字:v})).filter(r=>r.文字));
+    console.log('履歴:', st.hist);
+    console.groupEnd();
+  }
+});
+
+/* =========================================================
+   起動時自己診断 (バグチェック機能)
+========================================================= */
+function selfCheck() {
+  const errs = [];
+  if (S.COLS !== 5) errs.push('COLS異常');
+  if (S.ROWS !== 15) errs.push('ROWS異常 (15行である必要があります)');
+  if (S.TOTAL !== 75) errs.push('TOTAL異常 (75枚である必要があります)');
+  if (Math.abs(S.PITCH_X - 30.5) > 0.01) errs.push('PITCH_X異常');
+  if (Math.abs(S.PITCH_Y - 15.7) > 0.01) errs.push('PITCH_Y異常');
+  if (st.cells.length !== S.TOTAL) errs.push('cells配列長不一致');
+  ['cgrid','hlist','pwords','ps'].forEach(id => {
+    if (!document.getElementById(id)) errs.push('DOM要素不足: '+id);
+  });
+  
+  if (errs.length) {
+    console.error('❌ 自己診断エラー:', errs);
+    toast('⚠️ 初期化エラー。コンソールを確認してください');
+  } else {
+    console.log('✅ 自己診断合格: WVA8330W 正式仕様 (B5台紙 5列×15行=75枚)');
+  }
+}
+
+/* =========================================================
+   起動
+========================================================= */
+init();
+selfCheck();
+</script>
+</body>
+</html>
